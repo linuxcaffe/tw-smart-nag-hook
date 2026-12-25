@@ -34,7 +34,6 @@ if _os_timing.environ.get('TW_TIMING'):
 import os
 import sys
 import time
-from pathlib import Path
 
 # Debug configuration (default 0, triggered by tw --debug=2)
 DEBUG_MODE = 0
@@ -48,27 +47,29 @@ except ValueError:
 debug_active = DEBUG_MODE == 1 or tw_debug_level >= 2
 
 def get_log_dir():
-    cwd = Path.cwd()
+    from pathlib import Path as _Path
+    cwd = _Path.cwd()
     if (cwd / '.git').exists():
         log_dir = cwd / 'logs' / 'debug'
     else:
-        log_dir = Path.home() / '.task' / 'logs' / 'debug'
+        log_dir = _Path.home() / '.task' / 'logs' / 'debug'
     log_dir.mkdir(parents=True, exist_ok=True)
     return log_dir
 
 if debug_active:
-    from datetime import datetime
+    from pathlib import Path as _Path
+    from datetime import datetime as _datetime
     DEBUG_LOG_DIR = get_log_dir()
-    DEBUG_SESSION_ID = datetime.now().strftime("%Y%m%d_%H%M%S")
+    DEBUG_SESSION_ID = _datetime.now().strftime("%Y%m%d_%H%M%S")
     try:
-        script_name = Path(__file__).stem
+        script_name = _Path(__file__).stem
     except:
-        script_name = Path(sys.argv[0]).stem if sys.argv else "script"
+        script_name = _Path(sys.argv[0]).stem if sys.argv else "script"
     DEBUG_LOG_FILE = DEBUG_LOG_DIR / f"{script_name}_debug_{DEBUG_SESSION_ID}.log"
     
     def debug_log(message, level=1):
         if debug_active and tw_debug_level >= level:
-            timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+            timestamp = _datetime.now().strftime("%H:%M:%S.%f")[:-3]
             log_line = f"{timestamp} [DEBUG-{level}] {message}\n"
             with open(DEBUG_LOG_FILE, "a") as f:
                 f.write(log_line)
@@ -76,7 +77,7 @@ if debug_active:
     
     with open(DEBUG_LOG_FILE, "w") as f:
         f.write("=" * 70 + "\n")
-        f.write(f"Debug Session - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+        f.write(f"Debug Session - {_datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Script: {script_name}\n")
         f.write(f"TW_DEBUG Level: {tw_debug_level}\n")
         f.write("=" * 70 + "\n\n")
@@ -90,17 +91,19 @@ else:
 # ============================================================================
 
 VERSION        = '1.3.2'
-NAG_STATE_FILE = Path.home() / '.task' / 'config' / 'nag-state.rc'
-CACHE_FILE     = Path.home() / '.task' / 'logs' / 'smart-nag.cache'
+TASK_DIR       = os.path.expanduser('~/.task')   # os.path: pathlib would double this hook's start-up
+NAG_STATE_FILE = os.path.join(TASK_DIR, 'config', 'nag-state.rc')
+CACHE_FILE     = os.path.join(TASK_DIR, 'logs', 'smart-nag.cache')
 CACHE_TTL      = 30  # seconds — skip recompute if nag was set this recently
-NAG_CMD        = Path.home() / '.task' / 'scripts' / 'nag'
+NAG_CMD        = os.path.join(TASK_DIR, 'scripts', 'nag')
 
 
 def read_cache() -> 'str | None':
     """Return cached nag text if still fresh, else None."""
     try:
-        if (time.time() - CACHE_FILE.stat().st_mtime) < CACHE_TTL:
-            return CACHE_FILE.read_text()
+        if (time.time() - os.stat(CACHE_FILE).st_mtime) < CACHE_TTL:
+            with open(CACHE_FILE) as f:
+                return f.read()
     except OSError:
         pass
     return None
@@ -108,8 +111,9 @@ def read_cache() -> 'str | None':
 
 def write_cache(text: str):
     try:
-        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE_FILE.write_text(text)
+        os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
+        with open(CACHE_FILE, 'w') as f:
+            f.write(text)
     except OSError:
         pass
 
@@ -117,9 +121,10 @@ def write_cache(text: str):
 def current_nag() -> str:
     """Read the current nag= value from nag-state.rc."""
     try:
-        for line in NAG_STATE_FILE.read_text().splitlines():
-            if line.startswith('nag='):
-                return line[4:]
+        with open(NAG_STATE_FILE) as f:
+            for line in f.read().splitlines():
+                if line.startswith('nag='):
+                    return line[4:]
     except OSError:
         pass
     return ''
@@ -137,10 +142,10 @@ def main():
     # Taskwarrior has already read nag-state.rc by the time on-launch runs, so a nag
     # computed now shows on the next command either way: `nag --refresh` computes it
     # detached and this command goes on. The cache stamp keeps a burst to one refresh.
-    if NAG_CMD.exists():
+    if os.path.exists(NAG_CMD):
         import subprocess
         write_cache(current_nag())
-        subprocess.Popen([str(NAG_CMD), '--refresh'],
+        subprocess.Popen([NAG_CMD, '--refresh'],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
     sys.exit(0)
