@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 on-launch_smart-nag.py - Smart configurable nag for Taskwarrior
-Version: 1.3.2
+Version: 1.3.4
 
 Replaces TW's native nag message with the first matching condition from
 smart-nag.rc. Writes nag= to ~/.task/config/nag-state.rc (included from
@@ -90,8 +90,8 @@ else:
 # Original Code
 # ============================================================================
 
-VERSION        = '1.3.2'
-TASK_DIR       = os.path.expanduser('~/.task')   # os.path: pathlib would double this hook's start-up
+VERSION        = '1.3.4'
+TASK_DIR       = os.environ.get('TW_TASK_DIR', os.path.expanduser('~/.task'))   # os.path: pathlib would double this hook's start-up
 NAG_STATE_FILE = os.path.join(TASK_DIR, 'config', 'nag-state.rc')
 CACHE_FILE     = os.path.join(TASK_DIR, 'logs', 'smart-nag.cache')
 CACHE_TTL      = 30  # seconds — skip recompute if nag was set this recently
